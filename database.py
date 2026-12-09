@@ -11,6 +11,16 @@ def get_db_connection():
 def init_db():
     conn = get_db_connection()
     cursor = conn.cursor()
+    # user table
+    cursor.execute("""
+         CREATE TABLE IF NOT EXISTS users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            email TEXT NOT NULL UNIQUE,
+            password_hash TEXT NOT NULL,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )"""    
+    )
     #table products
     cursor.execute(
         """
@@ -22,8 +32,9 @@ def init_db():
             stock INTEGER NOT NULL DEFAULT 0 CHECK(stock >= 0)
         )
         """
-    )
+    ) 
     cursor.execute(  """ CREATE INDEX IF NOT EXISTS idx_products_name ON products(name) """)
+    
     # order table
     cursor.execute( """
         CREATE TABLE IF NOT EXISTS orders (
@@ -35,21 +46,9 @@ def init_db():
             created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY (user_id) REFERENCES users(id),
             FOREIGN KEY (product_id) REFERENCES products(id)
-        )
-        """
-    )
+        ) """)
     cursor.execute("""CREATE INDEX IF NOT EXISTS idx_orders_product_id ON orders(product_id)""")
-    cursor.execute("""CREATE INDEX IF NOT EXISTS idx_orders_user_id ON orders(product_id)""")
-    # user table
-    cursor.execute(
-        """ 
-         CREATE TABLE IF NOT EXISTS users (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            name TEXT NOT NULL,
-            email TEXT NOT NULL UNIQUE,
-            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-        )
-        """
-    )
+    cursor.execute("""CREATE INDEX IF NOT EXISTS idx_orders_user_id ON orders(user_id)""")
+   
     conn.commit()
     conn.close()
