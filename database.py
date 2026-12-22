@@ -1,5 +1,4 @@
 import sqlite3
-
 DB_NAME = "store.db"
 
 def get_db_connection():
@@ -15,6 +14,7 @@ def init_db():
     cursor.execute("""
          CREATE TABLE IF NOT EXISTS users (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
+            role TEXT NOT NULL DEFAULT 'USER',
             name TEXT NOT NULL,
             email TEXT NOT NULL UNIQUE,
             password_hash TEXT NOT NULL,
@@ -52,3 +52,8 @@ def init_db():
    
     conn.commit()
     conn.close()
+
+
+
+
+

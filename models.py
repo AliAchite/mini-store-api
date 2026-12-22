@@ -21,7 +21,6 @@ class ProductResponse(BaseModel):
     stock: int
 #----------order-------------
 class OrderCreate(BaseModel):
-    user_id: int = Field(..., gt=0)
     product_id: int = Field(..., gt=0)
     quantity: int = Field(..., gt=0)
 

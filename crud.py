@@ -78,11 +78,11 @@ def delete_product(product_id):
     finally:conn.close()
     
 #-----------------order--------------------
-def CreateOrder(order):
+def CreateOrder(order,user_id: int):
     conn = get_db_connection()
     cursor = conn.cursor()
     try:
-        cursor.execute("SELECT id FROM users WHERE id = ?", (order.user_id,))
+        cursor.execute("SELECT id FROM users WHERE id = ?", (user_id,))
         if cursor.fetchone() is None:
             return ("user not found")
         cursor.execute("SELECT * FROM products WHERE id = ?", (order.product_id,))
@@ -93,7 +93,7 @@ def CreateOrder(order):
             return ("empty")
             
         total_price = product["price"] * order.quantity
-        cursor.execute(""" INSERT INTO orders (user_id,product_id, quantity, total_price)   VALUES (?,?, ?, ?)  """, (order.user_id,order.product_id, order.quantity, total_price))
+        cursor.execute(""" INSERT INTO orders (user_id,product_id, quantity, total_price)   VALUES (?,?, ?, ?)  """, (user_id,order.product_id, order.quantity, total_price))
         new_order_id = cursor.lastrowid
         cursor.execute( """UPDATE products  SET stock = stock - ? WHERE id = ?""",(order.quantity, order.product_id))
         conn.commit()
@@ -102,8 +102,7 @@ def CreateOrder(order):
         created_order = cursor.fetchone()
         return dict(created_order)
     finally:conn.close()
-
-def get_orders(): 
+def get_orders():     #هي للمستقبل مالازم تكون للمستخد العادي
     conn = get_db_connection()
     cursor = conn.cursor()
     try:
@@ -112,7 +111,7 @@ def get_orders():
         return [dict(row) for row in rows]
     finally:conn.close()
 
-def get_order(order_id):
+def get_order(order_id:int):
     conn = get_db_connection()
     cursor = conn.cursor()
     try:
@@ -129,13 +128,21 @@ def delete_order(order_id):
     try:
         cursor.execute("SELECT * FROM orders WHERE id = ?", (order_id,))
         order = cursor.fetchone()
-        if order is None:
-            return None
         cursor.execute(""" UPDATE products SET stock = stock + ? WHERE id = ?  """,(order["quantity"], order["product_id"]))
         cursor.execute("DELETE FROM orders WHERE id = ?", (order_id,))
         conn.commit()
     finally:conn.close()
-#---------users--------
+
+def get_orders_by_user(user_id: int) -> list[dict]:
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    try:
+        cursor.execute("SELECT * FROM orders WHERE user_id = ? ORDER BY id DESC",(user_id,),  )
+        rows = cursor.fetchall()
+        return [dict(row) for row in rows]
+    finally:
+        conn.close()
+#---------users------------------------
 def create_user(user):
     conn = get_db_connection()
     try:
@@ -184,8 +191,11 @@ def get_user_by_id(user_id: int):
     conn = get_db_connection()
     try:
         cursor = conn.cursor()
-        cursor.execute("SELECT id, name, email, created_at FROM users WHERE id = ?",(user_id,),)
+        cursor.execute("SELECT id,role, name, email, created_at FROM users WHERE id = ?",(user_id,),)
         row = cursor.fetchone()
         return dict(row) if row else None
     finally:
         conn.close()
+
+
+

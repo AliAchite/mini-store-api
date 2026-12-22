@@ -5,21 +5,43 @@ from database import init_db
 from models import ProductCreate, ProductResponse,ProductUpdate,OrderCreate,OrderResponse,UserCreate,UserResponse,TokenResponse
 import crud
 import auth
-import jwt
 app = FastAPI(title="Mini Store API")
-
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
 @app.on_event("startup")
 def startup_event():
     init_db()
+# التحقق من التوكن انه سليم وما انتهت صلاحيته
+def get_current_user(token: str = Depends(oauth2_scheme)) -> dict:
+    credentials_exception = HTTPException(status_code=status.HTTP_401_UNAUTHORIZED,detail="التوكن غير صالح أو منتهي الصلاحية",headers={"WWW-Authenticate": "Bearer"},)
+    try:
+        payload = auth.decode_access_token(token)
+        sub = payload.get("sub")
+        if sub is None:
+            raise credentials_exception
+        user_id = int(sub)
+    except Exception:
+        raise credentials_exception
+    user = crud.get_user_by_id(user_id)
+    if user is None:
+        raise credentials_exception
+    return user
+#حمايه للادمن 
+def require_admin(current_user: dict = Depends(get_current_user)):
+    if current_user.get("role", "").upper() != "ADMIN":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,detail="Admin access required",)
+    return current_user
 
+#اعطاء التوكن 
 @app.post("/auth/login", response_model=TokenResponse)
-def login(form_data: OAuth2PasswordRequestForm = Depends()):#نموذج جاهز في FastAPI و OAuth2 يجعل صفحة /docs توفر لك زر Authorize وتعرض نموذج تسجيل دخول جاهز للتجربة فوراً.
-    user = crud.authenticate_user(email=form_data.username,password=form_data.password,)
+def login(form_data: OAuth2PasswordRequestForm = Depends()):
+    user = crud.authenticate_user(form_data.username, form_data.password)
     if user is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED,detail="البريد الإلكتروني أو كلمة المرور غير صحيحة",headers={"WWW-Authenticate": "Bearer"},)
-    access_token = auth.create_access_token(user_id=user["id"])
-    return {"access_token": access_token,"token_type": "bearer",}
+    token = auth.create_access_token(user["id"])
+    return {"access_token": token, "token_type": "bearer"}
 
+
+#-----------------------------------------------------
 #  إضافة منتج جديد
 @app.post("/products", response_model=ProductResponse)
 def Createproduct(product: ProductCreate):
@@ -53,8 +75,8 @@ def Deleteproduct(product_id: int):
 #--------------------oredr------------------
 #  إنشاء طلب
 @app.post("/orders", response_model=OrderResponse, status_code=status.HTTP_201_CREATED)
-def create_order(order: OrderCreate):
-    task = crud.CreateOrder(order)
+def create_order(order: OrderCreate,current_user: dict = Depends(get_current_user)):
+    task = crud.CreateOrder(order, current_user["id"])
     if task ==("user not found"):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail=f"المستخدم برقم {order.user_id} غير موجود",)
     if task ==None: 
@@ -64,22 +86,32 @@ def create_order(order: OrderCreate):
     return task
 
 # جلب جميع الطلبات  
-@app.get("/orders", response_model=List[OrderResponse])
-def GetOrder():
+@app.get("/admin/orders", response_model=List[OrderResponse])
+def GetOrder(admin: dict = Depends(require_admin)):
     return crud.get_orders()
+
+#جلب جميع الطلبات من ال user
+@app.get("/orders/me")
+def get_my_orders(current_user: dict = Depends(get_current_user)):
+    return crud.get_orders_by_user(current_user["id"])
 # جلب الطلب  
 @app.get("/orders/{order_id}",response_model=OrderResponse)
-def GetOrder_pyid(order_id: int):
+def GetOrder_pyid(order_id: int,current_user: dict = Depends(get_current_user)):
     order= crud.get_order(order_id)
     if order ==None:
         raise HTTPException( status_code=status.HTTP_404_NOT_FOUND, detail=f"الطلب برقم {order_id} غير موجود")
+    if order["user_id"] != current_user["id"]:
+      raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,detail="Not authorized to cancel this order",)
     return order
 # إلغاء طلب وإرجاع الكمية إلى المخزون
 @app.delete("/orders/{order_id}", status_code=status.HTTP_204_NO_CONTENT)
-def DeleteOreder(order_id: int):
+def DeleteOreder(order_id: int,current_user: dict = Depends(get_current_user)):
+    order = crud.get_order(order_id)
+    if order ==None:
+        raise HTTPException( status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+    if order["user_id"] != current_user["id"]:
+      raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,detail="Not authorized to cancel this order",)
     delete= crud.delete_order(order_id)
-    if delete==None:
-        raise HTTPException( status_code=status.HTTP_404_NOT_FOUND, detail=f"الطلب برقم {order_id} غير موجود")
     return delete
 #-----------------------------users--------------------
 # إنشاء مستخدم جديد
@@ -88,9 +120,6 @@ def CreateUser(user: UserCreate):
     return crud.create_user(user)
 
 # جلب جميع المستخدمين
-@app.get("/users", response_model=List[UserResponse])
-def GetUsers():
+@app.get("/admin/users", response_model=List[UserResponse])
+def GetUsers(admin: dict = Depends(require_admin)):
     return crud.get_users()
-
-
-
